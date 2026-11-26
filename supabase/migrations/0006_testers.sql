@@ -81,21 +81,25 @@ begin
   on conflict (user_id, id) do nothing;
   get diagnostics deck_count = row_count;
 
-  insert into public.cards (id, user_id, deck_id, hanzi, pinyin, zhuyin, translation, pos, example, example_pinyin, example_translation, tags, note, created_at, updated_at, deleted_at)
-  select c.id, caller, c.deck_id, c.hanzi, c.pinyin, c.zhuyin, c.translation, c.pos, c.example, c.example_pinyin, c.example_translation, c.tags, c.note, now_ms, now_ms, null
-  from public.cards c
-  join public.decks d on d.user_id = c.user_id and d.id = c.deck_id
-  where c.user_id = source and c.deleted_at is null and d.deleted_at is null
+  -- Items only for the cards this call inserted: a card the tester already
+  -- had keeps its own items, and no early production item stops their
+  -- writing session from seeding one.
+  with copied as (
+    insert into public.cards (id, user_id, deck_id, hanzi, pinyin, zhuyin, translation, pos, example, example_pinyin, example_translation, tags, note, created_at, updated_at, deleted_at)
+    select c.id, caller, c.deck_id, c.hanzi, c.pinyin, c.zhuyin, c.translation, c.pos, c.example, c.example_pinyin, c.example_translation, c.tags, c.note, now_ms, now_ms, null
+    from public.cards c
+    join public.decks d on d.user_id = c.user_id and d.id = c.deck_id
+    where c.user_id = source and c.deleted_at is null and d.deleted_at is null
+    on conflict (user_id, id) do nothing
+    returning id
+  )
+  insert into public.items (id, user_id, card_id, dir, suspended, state, due, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, learning_steps, last_review, updated_at)
+  select copied.id || ':' || dir.value, caller, copied.id, dir.value, false, 'new', now_ms, 0, 0, 0, 0, 0, 0, 0, null, now_ms
+  from copied
+  cross join (values ('recognition'), ('production')) as dir (value)
   on conflict (user_id, id) do nothing;
   get diagnostics card_count = row_count;
-
-  insert into public.items (id, user_id, card_id, dir, suspended, state, due, stability, difficulty, elapsed_days, scheduled_days, reps, lapses, learning_steps, last_review, updated_at)
-  select c.id || ':' || dir.value, caller, c.id, dir.value, false, 'new', now_ms, 0, 0, 0, 0, 0, 0, 0, null, now_ms
-  from public.cards c
-  join public.decks d on d.user_id = c.user_id and d.id = c.deck_id
-  cross join (values ('recognition'), ('production')) as dir (value)
-  where c.user_id = source and c.deleted_at is null and d.deleted_at is null
-  on conflict (user_id, id) do nothing;
+  card_count := card_count / 2;
 
   select coalesce(array_agg(distinct d.bundle), '{}') into bundle_list
   from public.decks d

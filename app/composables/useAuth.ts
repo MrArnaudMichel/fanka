@@ -44,24 +44,34 @@ function toStatus(data: unknown): TesterStatus {
 
 /**
  * Asks the server to copy the source decks into a tester's account, once per
- * account per app load; the server itself copies at most once ever. When it
- * copied, a sync brings the decks down — the sign-in's own sync may already
- * have run without them. A failure is logged only: signing in never depends
- * on it.
+ * account per app load; the server itself copies at most once ever.
+ *
+ * A sync runs first and is awaited: whatever this device studied before
+ * signing in must be on the server before the copy, so the copy's
+ * `on conflict do nothing` keeps it. Claimed first, the copies (stamped
+ * later) would win the next pull and reset those cards to new. When the
+ * claim copied something, a second sync brings it down. A failure is logged
+ * only: signing in never depends on it.
  */
 async function claimTesterDecks(userId: string): Promise<void> {
   if (claimedFor.has(userId)) return;
   claimedFor.add(userId);
   tester.value = null;
   try {
+    // Imported here, not at the top: useSync imports this module.
+    const { useSync } = await import('~/composables/useSync');
+    const sync = useSync();
+    await sync.syncNow();
+    if (sync.status.value !== 'idle') {
+      // Offline or failed: this device's changes are not on the server yet.
+      // Try again on the next auth event (a token refresh, the next launch).
+      claimedFor.delete(userId);
+      return;
+    }
     const { data, error: rpcError } = await getSupabaseClient().rpc('claim_tester_decks');
     if (rpcError) throw rpcError;
     tester.value = toStatus(data);
-    if (tester.value.imported) {
-      // Imported here, not at the top: useSync imports this module.
-      const { useSync } = await import('~/composables/useSync');
-      await useSync().syncNow();
-    }
+    if (tester.value.imported) await sync.syncNow();
   } catch (err) {
     console.error('useAuth: could not claim the tester decks', err);
   }

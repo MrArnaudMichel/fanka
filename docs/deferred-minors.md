@@ -193,5 +193,11 @@ findings are never parked here.
 | `app/pages/welcome.vue` | Toggling the bundle quickly can let a slower index load overwrite `levels` with the other bundle's levels | Needs two fast toggles on a slow network | Lessons final review |
 | `core/seed/seed.ts` (`seedIfNeeded(now)`) | The `now` parameter is unused | Harmless | Lessons final review |
 | Daily goal | A redone lesson counts again toward today's goal, because `completedAt` is overwritten; arguably intended, to be decided | Product choice | Lessons final review |
+| `supabase/migrations/0006_testers.sql` | `now_ms` is taken at the call's start; a device whose pull cursor is past it (clock ahead, or a row pushed and pulled back during a slow copy) never pulls the copies | Rare; a fresh device gets them. Fix: return `now_ms` and lower `lastPulledAt` to `now_ms - 1` before the follow-up sync | Testers final review |
+| `app/components/SignInForm.vue` | A Google sign-in error shows on the email field and marks it invalid | Fix: a `kt-alert` above the fields for Google errors | Testers final review |
+| `app/composables/useAuth.ts` (`isCancel`) | A missing SHA-1 surfaces as `USER_CANCELLED` and is swallowed silently | Documented in `docs/play-store.md`; a `console.warn` would help debugging | Testers final review |
+| `app/composables/useAuth.ts` (`claimedFor`) | Signing out and back in during the same app load, or a failed RPC, shows no tester notice until a cold start | The copy itself already happened, or happens next launch | Testers final review |
+| `supabase/migrations/0006_testers.sql` | The JWT email is trusted without `email_confirmed_at`; harmless while Supabase requires confirmation | Decks are vocabulary only | Testers final review |
+| `app/components/SignInForm.vue` | `kt-auth-form` has a providers list set off by "or", but only in its password modes, so the magic-link form keeps its own button and label | Revisit if Kanto adds it to magic-link mode | Testers final review |
 
 - Lesson-source attempts show no "practice" tag in the card detail panel and Statistics journal, and the journal's source filter has no Lesson option (`app/components/CardDetailPanel.vue`, `app/components/stats/StatsJournal.vue`).

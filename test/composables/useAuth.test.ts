@@ -49,8 +49,8 @@ const { platform, socialLogin } = vi.hoisted(() => ({
 }));
 vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => platform.native } }));
 vi.mock('@capgo/capacitor-social-login', () => ({ SocialLogin: socialLogin }));
-const { syncNow } = vi.hoisted(() => ({ syncNow: vi.fn(async (): Promise<void> => {}) }));
-vi.mock('~/composables/useSync', () => ({ useSync: () => ({ syncNow }) }));
+const { syncNow, syncStatus } = vi.hoisted(() => ({ syncNow: vi.fn(async (): Promise<void> => {}), syncStatus: { value: 'idle' } }));
+vi.mock('~/composables/useSync', () => ({ useSync: () => ({ syncNow, status: syncStatus }) }));
 
 /** Lets queued promise callbacks (the faked async client calls) settle. */
 async function flush(): Promise<void> {
@@ -254,9 +254,44 @@ describe('tester decks', () => {
     authStub.emit('SIGNED_IN', { user: { id: 't1', email: 'tester@example.com' } });
     authStub.emit('TOKEN_REFRESHED', { user: { id: 't1', email: 'tester@example.com' } });
     authStub.emit('SIGNED_IN', { user: { id: 't1', email: 'tester@example.com' } });
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalled());
     await flush();
 
     expect(rpc.mock.calls.filter(([fn]) => fn === 'claim_tester_decks')).toHaveLength(1);
+  });
+
+  it("pushes the tester's own changes before claiming, so the copy never overwrites them", async () => {
+    const { useAuth } = await import('~/composables/useAuth');
+    useAuth();
+    const order: string[] = [];
+    syncNow.mockImplementation(async () => {
+      order.push('sync');
+    });
+    (rpc as unknown as { mockImplementation: (f: Rpc) => void }).mockImplementation(async (fn) => {
+      order.push(fn);
+      return { data: imported, error: null };
+    });
+
+    authStub.emit('SIGNED_IN', { user: { id: 't6', email: 'tester@example.com' } });
+    await vi.waitFor(() => expect(order).toEqual(['sync', 'claim_tester_decks', 'sync']));
+    syncNow.mockImplementation(async () => {});
+  });
+
+  it('does not claim while the first sync failed, and claims on the next sign-in event', async () => {
+    const { useAuth } = await import('~/composables/useAuth');
+    useAuth();
+    rpc.mockClear();
+    syncStatus.value = 'offline';
+
+    authStub.emit('SIGNED_IN', { user: { id: 't7', email: 'tester@example.com' } });
+    await flush();
+    await flush();
+    expect(rpc).not.toHaveBeenCalled();
+
+    syncStatus.value = 'idle';
+    (rpc as unknown as { mockImplementation: (f: Rpc) => void }).mockImplementation(async () => ({ data: { tester: false }, error: null }));
+    authStub.emit('TOKEN_REFRESHED', { user: { id: 't7', email: 'tester@example.com' } });
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledWith('claim_tester_decks'));
   });
 
   it('exposes what was imported and syncs it down', async () => {
@@ -268,11 +303,11 @@ describe('tester decks', () => {
     authStub.emit('SIGNED_IN', { user: { id: 't2', email: 'tester@example.com' } });
     await flush();
 
-    expect(tester.value).toEqual(imported);
-    await vi.waitFor(() => expect(syncNow).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(tester.value).toEqual(imported));
+    await vi.waitFor(() => expect(syncNow).toHaveBeenCalledTimes(2));
   });
 
-  it('does not sync when nothing was imported', async () => {
+  it('syncs only the once, before the claim, when nothing was imported', async () => {
     const { useAuth } = await import('~/composables/useAuth');
     const { tester } = useAuth();
     syncNow.mockClear();
@@ -281,8 +316,8 @@ describe('tester decks', () => {
     authStub.emit('SIGNED_IN', { user: { id: 't3', email: 'tester@example.com' } });
     await flush();
 
-    expect(tester.value).toEqual({ tester: true, imported: false, decks: 0, cards: 0, bundles: [] });
-    expect(syncNow).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(tester.value).toEqual({ tester: true, imported: false, decks: 0, cards: 0, bundles: [] }));
+    expect(syncNow).toHaveBeenCalledTimes(1);
   });
 
   it('a failed claim never blocks sign-in', async () => {
@@ -306,7 +341,7 @@ describe('tester decks', () => {
     const { tester } = useAuth();
     (rpc as unknown as { mockImplementation: (f: Rpc) => void }).mockImplementation(async () => ({ data: imported, error: null }));
     authStub.emit('SIGNED_IN', { user: { id: 't5', email: 'tester@example.com' } });
-    await flush();
+    await vi.waitFor(() => expect(tester.value).toEqual(imported));
 
     authStub.emit('SIGNED_OUT', null);
     await flush();

@@ -175,8 +175,10 @@ function onTime(event: CustomEvent<{ value: string | null }>): void {
 
         <template v-else>
           <h1 ref="heading" tabindex="-1">Sync across devices</h1>
-          <kt-alert v-if="user" variant="success" :description="`Signed in as ${user.email}.`" />
-          <kt-alert v-if="user && testerLine" variant="info" heading="Tester decks" :description="testerLine" />
+          <template v-if="user">
+            <kt-alert variant="success" :description="`Signed in as ${user.email}.`" />
+            <kt-alert v-if="testerLine" variant="info" heading="Tester decks" :description="testerLine" />
+          </template>
           <SignInForm v-else @sent="linkSent = true" />
         </template>
       </section>
