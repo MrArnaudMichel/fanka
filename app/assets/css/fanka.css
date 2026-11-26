@@ -60,6 +60,9 @@ body,
  */
 html {
   overscroll-behavior-y: contain;
+  /* No blue flash on every tap: Kanto's own pressed states already answer
+     a touch. Inherited, so it reaches into every kt-* shadow root too. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 /*
@@ -105,4 +108,10 @@ textarea,
   .fk-keyboard-only {
     display: none !important;
   }
+}
+
+/* The phone menu is open (app/layouts/default.vue): the page behind it stays put. */
+html.fk-menu-open,
+html.fk-menu-open body {
+  overflow: hidden;
 }

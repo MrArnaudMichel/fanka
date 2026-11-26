@@ -33,6 +33,16 @@ const main = ref<HTMLElement | null>(null);
 const activeHref = computed(() => navActiveHref(route.path));
 
 /**
+ * While the phone menu is open the page behind it does not scroll: a swipe
+ * on the menu would otherwise move the page under it. The menu scrolls on
+ * its own instead (`.mobile-menu`).
+ */
+function onMenuToggle(event: CustomEvent<{ open: boolean }>): void {
+  document.documentElement.classList.toggle('fk-menu-open', event.detail.open);
+}
+onUnmounted(() => document.documentElement.classList.remove('fk-menu-open'));
+
+/**
  * `kt-navigate` is cancelable specifically so a host can take over routing —
  * without `preventDefault()` the element's own `<a href>` would perform a
  * full page navigation. The collapsed menu panel then closes itself, the
@@ -61,7 +71,7 @@ async function onNavigate(event: CustomEvent<{ item: KtNavItem }>): Promise<void
   <div class="shell">
     <AppSidebar :sections="sections" :due-total="reviewTotal" @search="paletteOpen = true" />
 
-    <kt-header ref="header" class="mobile-header" sticky label="Fanka">
+    <kt-header ref="header" class="mobile-header" sticky label="Fanka" @kt-menu-toggle="onMenuToggle">
       <span slot="brand" class="brand">
         <BrandMark size="small" />
         <span class="name">{{ pageTitle }}</span>
@@ -73,7 +83,7 @@ async function onNavigate(event: CustomEvent<{ item: KtNavItem }>): Promise<void
         sidebar button's place.
       -->
 
-      <kt-sub-menu-navigation ref="menu" slot="menu" flush :sections="sections" :active-href="activeHref" @kt-navigate="onNavigate" />
+      <kt-sub-menu-navigation ref="menu" slot="menu" class="mobile-menu" flush :sections="sections" :active-href="activeHref" @kt-navigate="onNavigate" />
     </kt-header>
 
     <!-- tabindex="-1": focusable by script only (see onNavigate), never a tab stop. -->
@@ -142,6 +152,14 @@ async function onNavigate(event: CustomEvent<{ item: KtNavItem }>): Promise<void
   .mobile-header::part(base) {
     padding-top: env(safe-area-inset-top);
   }
+}
+
+/* The open menu scrolls itself, within the screen below the bar. */
+.mobile-menu {
+  display: block;
+  max-height: calc(100dvh - var(--kt-header-height) - env(safe-area-inset-top) - var(--padding-form));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; font: var(--font-title-h6); color: var(--text-body); }
