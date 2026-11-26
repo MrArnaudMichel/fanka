@@ -20,7 +20,7 @@ async function onSendLink(): Promise<void> {
 <template>
   <form novalidate @submit.prevent="onSendLink">
     <kt-form heading="Sign in" description="An account syncs your decks and progress across devices. Fanka works fully offline without one.">
-      <kt-button variant="secondary" size="medium" :disabled="loading" @click="signInWithGoogle">Continue with Google</kt-button>
+      <kt-button variant="secondary" size="medium" icon="google" :disabled="loading" @click="signInWithGoogle">Continue with Google</kt-button>
       <kt-label-input label="Or with your email">
         <kt-input type="email" name="email" autocomplete="email" placeholder="you@example.com" :value="email" :error="error"
           @kt-input="(e: CustomEvent<{ value: string }>) => { email = e.detail.value; linkSent = false; }" />

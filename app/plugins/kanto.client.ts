@@ -59,7 +59,8 @@ import {
   Volume2,
   X,
 } from 'lucide';
-import { registerIcons } from 'kanto-ds/icons';
+import { registerIcon, registerIcons } from 'kanto-ds/icons';
+import { GOOGLE_ICON } from '~/utils/googleIcon';
 
 // Importing this module defines every kt-* custom element. It is a .client
 // plugin because customElements does not exist on the server.
@@ -156,4 +157,6 @@ export default defineNuxtPlugin(async () => {
     Volume2,
     X,
   });
+  // Google's mark, for the sign-in button (see app/utils/googleIcon.ts).
+  registerIcon('google', GOOGLE_ICON);
 });
