@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import type { AuthUser } from '@supabase/supabase-js';
+import type { Bundle } from '~core/chinese/script';
 import { forgetSyncedAccount } from '~core/sync/engine';
 import { getSupabaseClient } from '~/utils/supabaseClient';
 
@@ -7,6 +8,19 @@ const user = ref<AuthUser | null>(null);
 const loading = ref(true);
 const error = ref('');
 const deleting = ref(false);
+
+/** What `claim_tester_decks` (supabase/migrations/0006) answered for the signed-in account. */
+export interface TesterStatus {
+  tester: boolean;
+  imported: boolean;
+  decks: number;
+  cards: number;
+  bundles: Bundle[];
+}
+
+const tester = ref<TesterStatus | null>(null);
+/** Accounts already claimed for during this app load; the server keeps its own record across loads. */
+const claimedFor = new Set<string>();
 
 /** The name Account and the sidebar show: the profile's, else the email's local part. */
 const displayName = computed(() => {
@@ -16,6 +30,48 @@ const displayName = computed(() => {
 });
 
 let initPromise: Promise<void> | null = null;
+
+function toStatus(data: unknown): TesterStatus {
+  const raw = (data ?? {}) as Partial<TesterStatus>;
+  return {
+    tester: raw.tester === true,
+    imported: raw.imported === true,
+    decks: raw.decks ?? 0,
+    cards: raw.cards ?? 0,
+    bundles: raw.bundles ?? [],
+  };
+}
+
+/**
+ * Asks the server to copy the source decks into a tester's account, once per
+ * account per app load; the server itself copies at most once ever. When it
+ * copied, a sync brings the decks down — the sign-in's own sync may already
+ * have run without them. A failure is logged only: signing in never depends
+ * on it.
+ */
+async function claimTesterDecks(userId: string): Promise<void> {
+  if (claimedFor.has(userId)) return;
+  claimedFor.add(userId);
+  tester.value = null;
+  try {
+    const { data, error: rpcError } = await getSupabaseClient().rpc('claim_tester_decks');
+    if (rpcError) throw rpcError;
+    tester.value = toStatus(data);
+    if (tester.value.imported) {
+      // Imported here, not at the top: useSync imports this module.
+      const { useSync } = await import('~/composables/useSync');
+      await useSync().syncNow();
+    }
+  } catch (err) {
+    console.error('useAuth: could not claim the tester decks', err);
+  }
+}
+
+function onSession(next: AuthUser | null): void {
+  user.value = next;
+  if (next) void claimTesterDecks(next.id);
+  else tester.value = null;
+}
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -43,13 +99,13 @@ function ensureInitialized(): Promise<void> {
   if (initPromise) return initPromise;
   const client = getSupabaseClient();
   client.auth.onAuthStateChange((_event, session) => {
-    user.value = session?.user ?? null;
+    onSession(session?.user ?? null);
   });
   initPromise = client.auth
     .getSession()
     .then(({ data, error: sessionError }) => {
       if (sessionError) console.error('useAuth: failed to read the initial session', sessionError);
-      user.value = data.session?.user ?? null;
+      onSession(data.session?.user ?? null);
     })
     .catch((err: unknown) => {
       console.error('useAuth: failed to read the initial session', err);
@@ -184,6 +240,7 @@ export function useAuth() {
 
   return {
     user: readonly(user),
+    tester: readonly(tester),
     loading: readonly(loading),
     error: readonly(error),
     deleting: readonly(deleting),
