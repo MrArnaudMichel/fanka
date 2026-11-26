@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import DeckCard from '~/components/DeckCard.vue';
 import DeckFormModal from '~/components/DeckFormModal.vue';
 import { useDecks } from '~/composables/useDecks';
+import { useLevelDecks } from '~/composables/useLevelDecks';
 import { useStudyDecks } from '~/composables/useStudyDecks';
 import type { DeckSummary } from '~core/db/repositories';
 import type { Deck } from '~core/db/schema';
@@ -90,6 +91,23 @@ async function onStudyLesson(group: { items: DeckSummary[] }, studying: boolean)
   } catch (err) {
     console.error('decks: failed to save the study selection', err);
     toaster.error("Couldn't save your selection", { description: 'Try again.' });
+  }
+}
+
+const levelDecks = useLevelDecks();
+onMounted(() => {
+  levelDecks.load().catch((err: unknown) => console.error('decks: failed to load the levels', err));
+});
+
+async function onAddLevel(level: { level: number; name: string }): Promise<void> {
+  try {
+    const added = await levelDecks.addAll(level.level);
+    if (added === 0) toaster.success(`Every word is already in ${level.name}`);
+    else toaster.success(`${added} word${added === 1 ? '' : 's'} added to ${level.name}`, { description: 'They come into Review as new cards.' });
+    await loadDecks();
+  } catch (err) {
+    console.error('decks: failed to add the level', err);
+    toaster.error("Couldn't add the words", { description: 'Try again.' });
   }
 }
 
@@ -220,6 +238,22 @@ async function confirmDelete(): Promise<void> {
       </div>
     </template>
 
+    <kt-card v-if="!loading && !loadError && levelDecks.levels.value.length > 0">
+      <h2 slot="header" class="levels-heading">Full levels</h2>
+      <p class="levels-intro">Add every word of a level to its deck now, instead of lesson by lesson.</p>
+      <div v-for="level in levelDecks.levels.value" :key="level.level" class="level-row">
+        <span class="level-name">{{ level.name }}</span>
+        <span class="level-count">{{ level.wordCount }} words</span>
+        <kt-button
+          variant="secondary"
+          size="small"
+          icon="plus"
+          :disabled="levelDecks.adding.value !== null"
+          @click="onAddLevel(level)"
+        >Add all words</kt-button>
+      </div>
+    </kt-card>
+
     <DeckFormModal :open="formOpen" :deck="editingDeck" @close="onFormClose" @saved="onFormSaved" />
 
     <kt-confirm-dialog
@@ -242,5 +276,10 @@ async function confirmDelete(): Promise<void> {
 .lesson-head { display: flex; align-items: center; gap: var(--gap-element); }
 .lesson-head h2 { margin: 0; font: var(--font-title-h6); color: var(--text-body); }
 .lesson-counts { margin-left: auto; font: var(--font-normal-small); color: var(--text-muted); }
+.levels-heading { margin: 0; font: var(--font-title-h6); color: var(--text-body); }
+.levels-intro { margin: 0; font: var(--font-normal-small); color: var(--text-muted); }
+.level-row { display: flex; align-items: center; gap: var(--gap-element); }
+.level-name { font: var(--font-normal-medium); color: var(--text-body); }
+.level-count { margin-left: auto; font: var(--font-normal-small); color: var(--text-muted); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--gap-button); }
 </style>
