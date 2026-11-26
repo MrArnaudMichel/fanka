@@ -19,7 +19,8 @@ import { useWritingAttempt } from '~/composables/useWritingAttempt';
  * plays first, and drawing starts when the learner is ready.
  *
  * Right means every character was drawn right. "I don't know" is wrong and
- * shows how the word is written. A word with a character that has no stroke
+ * shows how the word is written; Retry then draws it again as practice, and
+ * the exercise stays wrong whatever the retry draws. A word with a character that has no stroke
  * data cannot be checked: the learner reveals it and says whether they got it.
  */
 const props = defineProps<{ word: Word; settings: DeepReadonly<Settings>; canSpeak: boolean; draw: string; demo?: boolean }>();
@@ -49,6 +50,8 @@ const attempt = useWritingAttempt(load, { live: () => props.settings.strokeFeedb
 const pad = ref<InstanceType<typeof HanziPad>>();
 const drawn = ref<Point[][]>([]);
 const gaveUp = ref(false);
+/** Set by "I don't know" and kept through a retry: the exercise is wrong. */
+const wrongAnswer = ref(false);
 const selfRevealed = ref(false);
 /** The character whose demo the learner has watched, in the writing session. */
 const demoSeen = ref(-1);
@@ -103,10 +106,20 @@ const hintPath = computed(() => {
 const answerStrokes = ref<StrokeOrderEntry[] | null>(null);
 async function giveUp(): Promise<void> {
   gaveUp.value = true;
+  wrongAnswer.value = true;
   const characters = [...props.word.hanzi];
   const models = await Promise.all(characters.map((c) => load(c)));
   if (models.some((m) => !m)) return;
   answerStrokes.value = characters.map((character, i) => ({ character, model: models[i] as CharacterStrokes, highlight: null }));
+}
+
+/** After giving up: the pad again, the answer hidden, for practice only. */
+function retry(): void {
+  gaveUp.value = false;
+  answerStrokes.value = null;
+  drawn.value = [];
+  demoSeen.value = 0;
+  void attempt.start(props.draw);
 }
 </script>
 
@@ -149,16 +162,18 @@ async function giveUp(): Promise<void> {
   </WritingCard>
 
   <div class="fk-session-actions">
-    <kt-button
-      v-if="checked || gaveUp"
-      ref="continueButton"
-      variant="primary"
-      size="large"
-      full-width
-      @click="finish(checked && attempt.correct.value)"
-    >
-      Continue
-    </kt-button>
+    <div v-if="checked || gaveUp" class="after">
+      <kt-button v-if="gaveUp" variant="secondary" size="large" icon="rotate-ccw" full-width @click="retry">Retry</kt-button>
+      <kt-button
+        ref="continueButton"
+        variant="primary"
+        size="large"
+        full-width
+        @click="finish(!wrongAnswer && checked && attempt.correct.value)"
+      >
+        Continue
+      </kt-button>
+    </div>
     <WritingButtons v-else-if="selfRevealed" :busy="false" @grade="(g) => finish(g === 3)" />
     <kt-button v-else-if="demoing" variant="primary" size="large" icon="pen-line" full-width @click="demoSeen = attempt.position.value">
       Start drawing
@@ -191,6 +206,7 @@ async function giveUp(): Promise<void> {
 .pad-skeleton { width: 100%; aspect-ratio: 1; }
 .mono { font: var(--font-normal-small); font-family: var(--font-family-code); color: var(--text-muted); }
 .note { margin: 0; font: var(--font-normal-small); color: var(--text-muted); }
+.after { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--gap-button); }
 .pad-controls { display: grid; grid-template-columns: auto auto auto 1fr; gap: var(--gap-button); }
 .pad-controls.live { grid-template-columns: auto auto 1fr; }
 </style>

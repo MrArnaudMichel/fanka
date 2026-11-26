@@ -207,13 +207,14 @@ watch(checked, (isChecked) => {
     redraw.keepFirst(attempt.correct.value, rightGrade.value, attempt.results.value);
   }
 });
-/** What Continue and Enter grade: the first try, even after a retry. */
-const firstCorrect = computed(() => redraw.first.value?.correct ?? attempt.correct.value);
+/** What Continue and Enter grade: the first try, even after a retry; a give-up is wrong. */
+const firstCorrect = computed(() => !gaveUp.value && (redraw.first.value?.correct ?? attempt.correct.value));
 const firstRightGrade = computed<Grade>(() => redraw.first.value?.rightGrade ?? rightGrade.value);
 
+/** Draws the word again: after a verdict, or after giving up (practice either way). */
 function startRetry(): void {
   const card = session.card.value;
-  if (!card || session.busy.value || !checked.value) return;
+  if (!card || session.busy.value || !(checked.value || givenUp.value)) return;
   redraw.start();
   drawn.value = [];
   void attempt.start(card.hanzi);
@@ -249,7 +250,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
 async function grade(value: Grade) {
   hasGraded.value = true;
   const first = redraw.first.value;
-  const detail = first ? { checked: true, writing: [...first.results] } : checked.value ? { checked: true, writing: [...attempt.results.value] } : SELF_GRADED;
+  // A give-up stays self-graded wrong, whatever its practice retries drew.
+  const detail = gaveUp.value ? SELF_GRADED : first ? { checked: true, writing: [...first.results] } : checked.value ? { checked: true, writing: [...attempt.results.value] } : SELF_GRADED;
   try {
     await session.grade(value, detail);
   } catch (err) {
@@ -409,7 +411,8 @@ const progress = computed(() => (session.total.value === 0 ? 0 : (session.index.
         @speak="speak"
       >
         <template v-if="checked">
-          <p v-if="redraw.retries.value > 0 && redraw.first.value" class="note">
+          <p v-if="gaveUp" class="note">Graded as I don't know. Retries are practice.</p>
+          <p v-else-if="redraw.retries.value > 0 && redraw.first.value" class="note">
             Graded on your first try: {{ redraw.first.value.correct ? 'Right' : 'Wrong' }}. Retries are practice.
           </p>
           <WritingVerdict :attempts="attempt.attempts.value" />
@@ -445,19 +448,11 @@ const progress = computed(() => (session.total.value === 0 ? 0 : (session.index.
           :correct="firstCorrect"
           :right-grade="firstRightGrade"
           :busy="session.busy.value"
+          :can-overrule="!gaveUp"
           @grade="grade"
           @retry="startRetry"
         />
-        <kt-button
-          v-else-if="givenUp"
-          variant="primary"
-          size="large"
-          full-width
-          :disabled="session.busy.value"
-          @click="grade(1)"
-        >
-          Continue
-        </kt-button>
+        <VerdictButtons v-else-if="givenUp" :correct="false" :busy="session.busy.value" :can-overrule="false" @grade="grade" @retry="startRetry" />
         <WritingButtons v-else-if="selfGraded" :busy="session.busy.value" @grade="grade" />
         <div v-else-if="attempt.status.value === 'drawing'" class="pad-controls" :class="{ live: attempt.live.value }">
           <kt-button variant="secondary" size="large" icon="undo-2" label="Undo stroke" :disabled="drawn.length === 0" @click="undoStroke" />

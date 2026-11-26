@@ -67,7 +67,11 @@ async function exercises(page: Page, seen: Seen[]): Promise<void> {
     await expect(instruction.or(writing).or(summary).first()).toBeVisible();
     if (await summary.isVisible()) break;
     if (await writing.isVisible()) {
-      // Drawing is covered by writing.spec; here the learner gives up and moves on.
+      // Drawing is covered by writing.spec; here the learner gives up, tries
+      // the word again from the shown answer, gives up again and moves on.
+      await writing.click();
+      await page.getByRole('button', { name: 'Retry', exact: true }).click();
+      await expect(page.locator('svg.pad')).toBeVisible();
       await writing.click();
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
       continue;

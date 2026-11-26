@@ -262,6 +262,50 @@ test('Retry draws the word again after its verdict, and the first try still grad
   expect(stored).toEqual({ grades: [1], practice: 1 });
 });
 
+test("Retry after I don't know draws the word again as practice, and the card stays graded wrong", async ({ page }) => {
+  const hanzi = await openWriting(page);
+  const check = page.getByRole('button', { name: 'Check', exact: true });
+
+  await page.getByRole('button', { name: "I don't know" }).click();
+  await expect(page.locator('.answer .hanzi')).toBeVisible();
+  await page.getByRole('button', { name: 'Retry', exact: true }).click();
+  await expect(page.locator('svg.pad')).toBeVisible();
+  await expect(page.locator('.answer .hanzi')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: "I don't know" })).toHaveCount(0);
+
+  for (const character of hanzi) {
+    await draw(page, await mediansFor(page, character));
+    await check.click();
+  }
+  await expect.poll(() => heading(page)).toBe('Character: Right');
+  await expect(page.getByText("Graded as I don't know.", { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Count it as right' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.progress').getByText(/^2 \/ \d+$/)).toBeVisible();
+
+  const stored = await page.evaluate(
+    () =>
+      new Promise<{ grades: number[]; practice: number }>((resolve, reject) => {
+        const open = indexedDB.open('fanka');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['reviews', 'attempts'], 'readonly');
+          const reviews = tx.objectStore('reviews').getAll();
+          const attempts = tx.objectStore('attempts').getAll();
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve({
+              grades: (reviews.result as { grade: number }[]).map((r) => r.grade),
+              practice: (attempts.result as { source: string }[]).filter((a) => a.source === 'practice').length,
+            });
+          };
+        };
+      }),
+  );
+  expect(stored).toEqual({ grades: [1], practice: 1 });
+});
+
 test('focused practice on a single card brings the pad back after each answer', async ({ page }) => {
   await setStrokeFeedback(page, false);
   await page.goto('/writing?endless=1&cards=hsk1-traditional:hsk1-01');
