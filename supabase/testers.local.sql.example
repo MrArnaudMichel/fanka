@@ -1,0 +1,13 @@
+-- Copy to supabase/testers.local.sql (git-ignored), fill in, then paste into
+-- the Supabase SQL editor after migration 0006. Never commit the filled copy:
+-- the repository is public.
+
+insert into public.testers (email) values
+  ('tester-one@example.com'),
+  ('tester-two@example.com')
+on conflict (email) do nothing;
+
+-- The account whose decks testers receive.
+insert into public.tester_source (user_id)
+select id from auth.users where email = 'source@example.com'
+on conflict (id) do update set user_id = excluded.user_id;

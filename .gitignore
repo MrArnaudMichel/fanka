@@ -36,3 +36,6 @@ auto-imports.d.ts
 # Supabase CLI local state (project link, generated tokens) — never committed
 supabase/.branches
 supabase/.temp
+
+# Tester emails and the source account (the repo is public)
+supabase/testers.local.sql
