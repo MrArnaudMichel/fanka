@@ -62,6 +62,7 @@ export const LIBRARIES: readonly LicenceEntry[] = [
   { package: '@capacitor/local-notifications', name: 'Capacitor Local Notifications', licence: 'MIT', url: 'https://capacitorjs.com' },
   { package: '@capacitor/share', name: 'Capacitor Share', licence: 'MIT', url: 'https://capacitorjs.com' },
   { package: '@capacitor/status-bar', name: 'Capacitor Status Bar', licence: 'MIT', url: 'https://capacitorjs.com' },
+  { package: '@capgo/capacitor-social-login', name: 'Capacitor Social Login', licence: 'MPL-2.0', url: 'https://github.com/Cap-go/capacitor-social-login' },
   { package: '@supabase/supabase-js', name: 'Supabase JS', licence: 'MIT', url: 'https://github.com/supabase/supabase-js' },
   { package: 'dexie', name: 'Dexie', licence: 'Apache-2.0', url: 'https://dexie.org' },
   { package: 'kanto-ds', name: 'Kanto', licence: 'MIT', url: 'https://kanto.arnaudmichel.fr' },
