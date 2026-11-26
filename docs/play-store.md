@@ -40,9 +40,49 @@ Settings › Secrets and variables › Actions, repository secrets:
 | `PLAY_SERVICE_ACCOUNT_JSON` | the service account's JSON key, whole file |
 | `NUXT_PUBLIC_SUPABASE_URL` | from `.env` |
 | `NUXT_PUBLIC_SUPABASE_ANON_KEY` | from `.env` |
+| `NUXT_PUBLIC_GOOGLE_WEB_CLIENT_ID` | the Google web client id (below) |
 
 The release job runs in the `play` environment. Add a required reviewer there
 (Settings › Environments › play) to approve each release by hand.
+
+## Google sign-in
+
+The app signs in with Google through the system account picker on Android
+(`@capgo/capacitor-social-login`) and Supabase's OAuth redirect on the web.
+Either way, the session is an ordinary Supabase one.
+
+1. https://console.cloud.google.com, the same project as the service account,
+   APIs & Services › OAuth consent screen: External, app name Fanka, support
+   email contact@arnaudmichel.fr, scopes `email`, `profile`, `openid`.
+   Publish it, otherwise only accounts listed as test users can sign in.
+2. Credentials › Create credentials › OAuth client ID:
+   - **Web application**, named `Fanka web`. Authorized redirect URI:
+     `https://<project-ref>.supabase.co/auth/v1/callback`. Keep the client id
+     and the secret.
+   - **Android**, named `Fanka Play`: package `fr.arnaudmichel.fanka`, and
+     the SHA-1 from Play Console › Test and release › App integrity › App
+     signing key certificate (Play re-signs every build with it).
+   - **Android**, named `Fanka debug`: same package, with the SHA-1 printed by
+     `keytool -list -v -keystore ~/.android/debug.keystore -storepass android`,
+     so `npm run android:run` builds can sign in too.
+3. Supabase › Authentication › Sign In / Providers › Google: enable it and
+   paste the web client id and secret. Leave "Skip nonce check" off. Under
+   URL Configuration › Redirect URLs, keep `fanka://auth` and the site URL.
+4. Put the web client id in `.env` as `NUXT_PUBLIC_GOOGLE_WEB_CLIENT_ID` and
+   in the GitHub secret of the same name.
+
+Signing in fails with `USER_CANCELLED` or "developer console is not set up
+correctly" right after an account is picked when the build's SHA-1 has no
+Android client. Check step 2 first.
+
+## Testers' decks
+
+Testers who sign in, with Google or by email, get a copy of the source
+account's decks with every card new, once (`claim_tester_decks`,
+`supabase/migrations/0006_testers.sql`). The emails are not in the repository:
+copy `supabase/testers.local.sql.example` to `supabase/testers.local.sql`
+(git-ignored), fill it in and paste it into the Supabase SQL editor after the
+migration. To add a tester later, insert one more row into `public.testers`.
 
 ## The upload key
 

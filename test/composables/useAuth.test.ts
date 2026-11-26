@@ -25,6 +25,8 @@ const { authStub, rpc, forgetSyncedAccount, getSupabaseClient } = vi.hoisted(() 
       data: { user: { id: 'u1', email: 'arnaud@example.com', user_metadata: { display_name: attrs.data.display_name } } },
       error: null,
     })),
+    signInWithIdToken: vi.fn(async (_c: unknown): Promise<{ error: FakeAuthError }> => ({ error: null })),
+    signInWithOAuth: vi.fn(async (_c: unknown): Promise<{ error: FakeAuthError }> => ({ error: null })),
     exchangeCodeForSession: vi.fn(async (): Promise<{ error: FakeAuthError }> => ({ error: null })),
     emit(event: string, session: FakeSession) {
       for (const cb of listeners) cb(event, session);
@@ -36,9 +38,17 @@ const { authStub, rpc, forgetSyncedAccount, getSupabaseClient } = vi.hoisted(() 
   return { authStub, rpc, forgetSyncedAccount, getSupabaseClient };
 });
 
-vi.mock('~/utils/supabaseClient', () => ({ getSupabaseClient }));
+vi.mock('~/utils/supabaseClient', () => ({ getSupabaseClient, googleWebClientId: () => 'web-client-id' }));
 vi.mock('~core/sync/engine', () => ({ forgetSyncedAccount }));
-vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false } }));
+const { platform, socialLogin } = vi.hoisted(() => ({
+  platform: { native: false },
+  socialLogin: {
+    initialize: vi.fn(async (): Promise<void> => {}),
+    login: vi.fn(async (_options: unknown): Promise<unknown> => ({ provider: 'google', result: { responseType: 'online', idToken: 'google-id-token' } })),
+  },
+}));
+vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => platform.native } }));
+vi.mock('@capgo/capacitor-social-login', () => ({ SocialLogin: socialLogin }));
 const { syncNow } = vi.hoisted(() => ({ syncNow: vi.fn(async (): Promise<void> => {}) }));
 vi.mock('~/composables/useSync', () => ({ useSync: () => ({ syncNow }) }));
 
@@ -302,5 +312,62 @@ describe('tester decks', () => {
     await flush();
 
     expect(tester.value).toBeNull();
+  });
+});
+
+describe('signInWithGoogle', () => {
+  afterEach(() => {
+    platform.native = false;
+  });
+
+  it('on Android, signs in with the Google id token and the raw nonce whose hash Google saw', async () => {
+    platform.native = true;
+    const { useAuth } = await import('~/composables/useAuth');
+    const { signInWithGoogle, error } = useAuth();
+
+    await signInWithGoogle();
+
+    const options = (socialLogin.login.mock.calls.at(-1)![0] as { provider: string; options: { nonce: string } });
+    expect(options.provider).toBe('google');
+    const call = authStub.signInWithIdToken.mock.calls.at(-1)![0] as { provider: string; token: string; nonce: string };
+    expect(call).toMatchObject({ provider: 'google', token: 'google-id-token' });
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(call.nonce));
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    expect(options.options.nonce).toBe(hex);
+    expect(error.value).toBe('');
+  });
+
+  it('on the web, goes through Supabase OAuth back to this page', async () => {
+    const { useAuth } = await import('~/composables/useAuth');
+    const { signInWithGoogle } = useAuth();
+
+    await signInWithGoogle();
+
+    expect(authStub.signInWithOAuth).toHaveBeenCalledWith({ provider: 'google', options: { redirectTo: window.location.origin } });
+  });
+
+  it('a cancelled Google sign-in is not an error', async () => {
+    platform.native = true;
+    const { useAuth } = await import('~/composables/useAuth');
+    const { signInWithGoogle, error } = useAuth();
+    authStub.signInWithIdToken.mockClear();
+    socialLogin.login.mockRejectedValueOnce(Object.assign(new Error('User cancelled'), { code: 'USER_CANCELLED' }));
+
+    await signInWithGoogle();
+
+    expect(error.value).toBe('');
+    expect(authStub.signInWithIdToken).not.toHaveBeenCalled();
+  });
+
+  it('reports a Google failure that is not a cancel', async () => {
+    platform.native = true;
+    const { useAuth } = await import('~/composables/useAuth');
+    const { signInWithGoogle, error } = useAuth();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    socialLogin.login.mockRejectedValueOnce(new Error('Developer console is not set up correctly'));
+
+    await signInWithGoogle();
+
+    expect(error.value).toBe('Developer console is not set up correctly');
   });
 });

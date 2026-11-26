@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import type { AuthUser } from '@supabase/supabase-js';
 import type { Bundle } from '~core/chinese/script';
 import { forgetSyncedAccount } from '~core/sync/engine';
-import { getSupabaseClient } from '~/utils/supabaseClient';
+import { getSupabaseClient, googleWebClientId } from '~/utils/supabaseClient';
 
 const user = ref<AuthUser | null>(null);
 const loading = ref(true);
@@ -71,6 +71,35 @@ function onSession(next: AuthUser | null): void {
   user.value = next;
   if (next) void claimTesterDecks(next.id);
   else tester.value = null;
+}
+
+let googleReady: Promise<void> | null = null;
+
+/** Sets the plugin up once, with the web client id: on Android its id token is minted for that client. */
+async function socialLogin() {
+  const { SocialLogin } = await import('@capgo/capacitor-social-login');
+  googleReady ??= SocialLogin.initialize({ google: { webClientId: googleWebClientId() } }).catch((err: unknown) => {
+    googleReady = null;
+    throw err;
+  });
+  await googleReady;
+  return SocialLogin;
+}
+
+/**
+ * A random nonce and its SHA-256 hex. Google puts the hash in the id token;
+ * Supabase is given the raw value, hashes it and compares, so a stolen token
+ * cannot be replayed with another nonce.
+ */
+async function makeNonce(): Promise<{ raw: string; hashed: string }> {
+  const raw = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+  const hashed = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return { raw, hashed };
+}
+
+function isCancel(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === 'USER_CANCELLED';
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -144,6 +173,37 @@ export function useAuth() {
     } catch (err) {
       console.error('useAuth: sign-in failed', err);
       error.value = err instanceof Error ? err.message : 'Sign-in failed';
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  /**
+   * Google sign-in. On Android the system account picker hands back an id
+   * token for Supabase; on the web Supabase's own OAuth redirect does it all.
+   * Closing the picker is not an error. Never throws: a failure lands in `error`.
+   */
+  async function signInWithGoogle(): Promise<void> {
+    error.value = '';
+    loading.value = true;
+    try {
+      const client = getSupabaseClient();
+      if (!Capacitor.isNativePlatform()) {
+        const { error: oauthError } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTarget() } });
+        if (oauthError) error.value = oauthError.message;
+        return;
+      }
+      const nonce = await makeNonce();
+      const plugin = await socialLogin();
+      const response = await plugin.login({ provider: 'google', options: { nonce: nonce.hashed } });
+      const idToken = (response.result as { idToken?: string | null }).idToken;
+      if (!idToken) throw new Error('Google returned no sign-in token.');
+      const { error: tokenError } = await client.auth.signInWithIdToken({ provider: 'google', token: idToken, nonce: nonce.raw });
+      if (tokenError) error.value = tokenError.message;
+    } catch (err) {
+      if (isCancel(err)) return;
+      console.error('useAuth: Google sign-in failed', err);
+      error.value = err instanceof Error ? err.message : 'Google sign-in failed';
     } finally {
       loading.value = false;
     }
@@ -245,6 +305,7 @@ export function useAuth() {
     error: readonly(error),
     deleting: readonly(deleting),
     signIn,
+    signInWithGoogle,
     displayName,
     signOut,
     deleteAccount,

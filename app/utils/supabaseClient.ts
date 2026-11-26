@@ -39,3 +39,8 @@ export function getSupabaseClient(): SupabaseClient {
   }
   return client;
 }
+
+/** The Google OAuth web client id Supabase verifies Google id tokens against; empty when not configured. */
+export function googleWebClientId(): string {
+  return (useRuntimeConfig().public.googleWebClientId as string | undefined) ?? '';
+}

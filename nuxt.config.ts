@@ -38,6 +38,7 @@ export default defineNuxtConfig({
     public: {
       supabaseUrl: '',
       supabaseAnonKey: '',
+      googleWebClientId: '',
       appVersion: pkg.version,
       appCommit: gitCommit(),
       appBuiltAt: String(Date.now()),

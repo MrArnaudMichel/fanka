@@ -32,6 +32,7 @@ jobs:
     env:
       NUXT_PUBLIC_SUPABASE_URL: ${{ secrets.NUXT_PUBLIC_SUPABASE_URL }}
       NUXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NUXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NUXT_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.NUXT_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +50,7 @@ jobs:
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: |
           missing=0
-          for name in NUXT_PUBLIC_SUPABASE_URL NUXT_PUBLIC_SUPABASE_ANON_KEY \
+          for name in NUXT_PUBLIC_SUPABASE_URL NUXT_PUBLIC_SUPABASE_ANON_KEY NUXT_PUBLIC_GOOGLE_WEB_CLIENT_ID \
             FANKA_KEYSTORE_BASE64 FANKA_KEYSTORE_PASSWORD FANKA_KEY_ALIAS \
             FANKA_KEY_PASSWORD PLAY_SERVICE_ACCOUNT_JSON; do
             if [ -z "${!name}" ]; then echo "::error::Missing secret $name"; missing=1; fi

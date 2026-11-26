@@ -9,6 +9,14 @@ const config: CapacitorConfig = {
   appName: 'Fanka',
   webDir: '.output/public',
   android: {},
+  plugins: {
+    // Google only: a disabled provider ships none of its SDK (no Facebook SDK
+    // in the APK, which the Play data safety answers rely on).
+    SocialLogin: {
+      providers: { google: true, facebook: false, apple: false, twitter: false },
+      logLevel: 1,
+    },
+  },
 };
 
 export default config;
