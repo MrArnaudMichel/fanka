@@ -10,12 +10,13 @@ How Fanka gets onto Google Play and how each release ships. The build side
 
 The tag starts `.github/workflows/release.yml`. It checks the tag matches
 `package.json`, runs the tests, builds the signed AAB, uploads it to Play's
-**internal** track and attaches it to a GitHub Release.
+**closed testing** track (`alpha`), rolled out to the testers at once, and
+attaches it to a GitHub Release. Nothing is promoted by hand for testers.
 
-To move a build to another track, **promote it in the Play Console**
-(Test and release › the track › Promote release): closed testing, then
-production. Play refuses a `versionCode` it has already seen, on any track, so
-rebuilding the same version for another track always fails.
+For production, **promote it in the Play Console** (Test and release › Closed
+testing › Promote release › Production). Play refuses a `versionCode` it has
+already seen, on any track, so rebuilding the same version for another track
+always fails: promote, never re-upload.
 
 Running **Release** by hand (GitHub › Actions) is only for a commit whose
 version is not on Play yet, or for the draft-app case below. It skips the tag
@@ -162,7 +163,7 @@ for 14 days in a row before it can apply for production.
    `Alpha`). Countries: all.
 2. Testers: an email list (or Google Group) of at least 12 people with Google
    accounts. Share the opt-in link; each one must accept and install.
-3. Send a build: promote the internal release to the closed track.
+3. Send a build: tag a release (`npm version patch && git push --follow-tags`); it lands on the closed track by itself.
 4. After 14 days: Dashboard › Apply for production. Google asks how the test
    went; answer from what testers reported.
 5. Once approved: promote the closed-test release to production.

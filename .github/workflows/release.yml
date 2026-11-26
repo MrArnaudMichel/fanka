@@ -1,7 +1,8 @@
 name: Release
 
-# A vX.Y.Z tag ships to Play's internal track. Run it by hand to send the
-# current commit to another track (alpha is the closed test).
+# A vX.Y.Z tag ships to Play's closed test (the alpha track), so testers get
+# every release without a promotion by hand. Run it by hand to send the
+# current commit to another track.
 on:
   push:
     tags: ['v*.*.*']
@@ -10,8 +11,8 @@ on:
       track:
         description: Play track
         type: choice
-        options: [internal, alpha, beta, production]
-        default: internal
+        options: [alpha, internal, beta, production]
+        default: alpha
       status:
         description: Release status
         type: choice
@@ -102,7 +103,7 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: fr.arnaudmichel.fanka
           releaseFiles: android/app/build/outputs/bundle/release/app-release.aab
-          track: ${{ inputs.track || 'internal' }}
+          track: ${{ inputs.track || 'alpha' }}
           status: ${{ inputs.status || 'completed' }}
 
       - name: GitHub release
