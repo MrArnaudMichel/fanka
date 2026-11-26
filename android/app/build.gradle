@@ -47,7 +47,16 @@ android {
         }
     }
     buildTypes {
+        // Installs beside the Play build (a different package), so testing a
+        // debug build on a phone never needs the Play app, and its data,
+        // uninstalled. Google sign-in on it needs an Android OAuth client for
+        // fr.arnaudmichel.fanka.debug with the debug key's SHA-1.
+        debug {
+            applicationIdSuffix ".debug"
+            resValue "string", "app_name", "Fanka debug"
+        }
         release {
+            resValue "string", "app_name", "Fanka"
             if (releaseStoreFile) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
