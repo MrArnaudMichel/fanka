@@ -83,7 +83,6 @@ const meterSegments = computed<KtMeterSegment[]>(() => {
         class="study"
         @click.stop
         @keydown.stop
-        size="small"
         :checked="studying"
         :label="`Study ${deck.name}`"
         @kt-change="onStudy"

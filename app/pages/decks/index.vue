@@ -197,7 +197,6 @@ async function confirmDelete(): Promise<void> {
         <section v-for="group in lessons" :key="group.lesson ?? ''" class="lesson">
           <div class="lesson-head">
             <kt-checkbox
-              size="small"
               :checked="lessonStudy(group).all"
               :indeterminate="lessonStudy(group).some"
               :label="`Study ${group.lesson ?? 'the other decks'}`"

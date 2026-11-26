@@ -199,5 +199,6 @@ findings are never parked here.
 | `app/composables/useAuth.ts` (`claimedFor`) | Signing out and back in during the same app load, or a failed RPC, shows no tester notice until a cold start | The copy itself already happened, or happens next launch | Testers final review |
 | `supabase/migrations/0006_testers.sql` | The JWT email is trusted without `email_confirmed_at`; harmless while Supabase requires confirmation | Decks are vocabulary only | Testers final review |
 | `app/components/SignInForm.vue` | `kt-auth-form` has a providers list set off by "or", but only in its password modes, so the magic-link form keeps its own button and label | Revisit if Kanto adds it to magic-link mode | Testers final review |
+| kanto-ds `kt-checkbox size="small"` | The tick icon is a fixed 14px in a 14px box (border included), so it overflows the content box and sits off-centre | Fanka uses the default size; report upstream to Kanto | Phone fixes 1.0.2 |
 
 - Lesson-source attempts show no "practice" tag in the card detail panel and Statistics journal, and the journal's source filter has no Lesson option (`app/components/CardDetailPanel.vue`, `app/components/stats/StatsJournal.vue`).
