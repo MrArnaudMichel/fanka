@@ -5,12 +5,14 @@ import type { Bundle } from '~core/chinese/script';
 import type { LevelRef } from '~core/curriculum/types';
 import { useAuth } from '~/composables/useAuth';
 import { useOnboarding } from '~/composables/useOnboarding';
+import { testerNotice } from '~/utils/testerNotice';
 
 definePageMeta({ layout: false });
 useHead({ title: 'Welcome · Fanka' });
 
 const { settings, remindersAvailable, suggestedBundle, levelsOf, enableReminder, finish } = useOnboarding();
-const { user } = useAuth();
+const { user, tester } = useAuth();
+const testerLine = computed(() => testerNotice(tester.value, bundle.value));
 
 type StepId = 'welcome' | 'bundle' | 'level' | 'lessons' | 'reminder' | 'account';
 const ALL_STEPS: KtStep[] = [
@@ -174,6 +176,7 @@ function onTime(event: CustomEvent<{ value: string | null }>): void {
         <template v-else>
           <h1 ref="heading" tabindex="-1">Sync across devices</h1>
           <kt-alert v-if="user" variant="success" :description="`Signed in as ${user.email}.`" />
+          <kt-alert v-if="user && testerLine" variant="info" heading="Tester decks" :description="testerLine" />
           <SignInForm v-else @sent="linkSent = true" />
         </template>
       </section>
