@@ -4,6 +4,7 @@ import { writingCharacters, seedState } from '~core/curriculum/schedule';
 import { scoreLesson, writingId } from '~core/curriculum/engine';
 import type { Exercise } from '~core/curriculum/exercises';
 import type { Bundle, LessonRef, LevelRef, UnitRef, Word } from '~core/curriculum/types';
+import { newSrsState } from '~core/srs/scheduler';
 import type { Scheduler, SchedulerSettings } from '~core/srs/types';
 import { buildAttempt } from './attempts';
 import { db } from './db';
@@ -96,13 +97,14 @@ async function ensureDeck(bundle: Bundle, level: LevelRef, now: number): Promise
   return id;
 }
 
-/** The word's card: created when missing, restored when it was deleted. */
-async function ensureCard(word: Word, deckId: string, levelName: string, now: number): Promise<void> {
+/** The word's card: created when missing, restored when it was deleted. True when it wrote one. */
+async function ensureCard(word: Word, deckId: string, levelName: string, now: number): Promise<boolean> {
   const existing = await db.cards.get(word.id);
-  if (existing?.deletedAt === null) return;
+  if (existing?.deletedAt === null) return false;
   const card = existing ? { ...existing, deletedAt: null, updatedAt: now } : cardFor(word, deckId, levelName, now);
   await db.cards.put(card);
   await db.outbox.put(outboxEntry('card', word.id, 'put', now));
+  return true;
 }
 
 /** The item for `wordId` in `dir`, seeded when it is new; an existing one is kept as it is. */
@@ -233,4 +235,29 @@ export async function completeWriting(input: {
 export async function cardedWordIds(wordIds: string[]): Promise<Set<string>> {
   const cards = await db.cards.bulkGet(wordIds);
   return new Set(cards.flatMap((card) => (card ? [card.id] : [])));
+}
+
+/**
+ * Every word of a level at once, for a learner who wants to review the whole
+ * level now rather than through its lessons. Each missing word becomes a card
+ * in the level's curriculum deck with a new reading item, so Review brings
+ * them in under the daily new-card limit. Only the reading item, as a lesson
+ * makes: the writing item stays for the unit's writing session to seed.
+ * Words already there (taught, or added before) are left as they are; a
+ * deleted card is restored. Returns how many cards it wrote.
+ */
+export async function addLevelWords(input: { bundle: Bundle; level: LevelRef; words: Word[]; now: number }): Promise<number> {
+  const { bundle, level, words, now } = input;
+  return db.transaction('rw', [db.decks, db.cards, db.items, db.outbox, db.settings], async () => {
+    const deckId = await ensureDeck(bundle, level, now);
+    let written = 0;
+    for (const word of words) {
+      if (await ensureCard(word, deckId, level.name, now)) written += 1;
+      const id = itemId(word.id, 'recognition');
+      if (await db.items.get(id)) continue;
+      await db.items.put({ ...newSrsState(now), id, cardId: word.id, dir: 'recognition', suspended: false, updatedAt: now });
+      await db.outbox.put(outboxEntry('item', id, 'put', now));
+    }
+    return written;
+  });
 }

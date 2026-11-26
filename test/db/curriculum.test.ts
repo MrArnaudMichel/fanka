@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { completeLesson, completeWriting } from '~core/db/curriculum';
+import { addLevelWords, completeLesson, completeWriting } from '~core/db/curriculum';
 import { db } from '~core/db/db';
 import { loadStudyDeckIds, saveStudyDeckIds } from '~core/db/study-decks';
 import { itemId } from '~core/db/schema';
@@ -161,3 +161,39 @@ describe('completeWriting', () => {
   });
 });
 
+
+describe('addLevelWords', () => {
+  const add = (now = NOW) => addLevelWords({ bundle: 'mainland', level, words, now });
+
+  it('adds every word of the level as a card with a new reading item', async () => {
+    expect(await add()).toBe(2);
+    expect(await db.decks.get('curriculum:hsk1')).toMatchObject({ name: 'HSK 1', bundle: 'mainland' });
+    expect(await db.cards.count()).toBe(2);
+    const items = await db.items.toArray();
+    expect(items).toHaveLength(2);
+    for (const item of items) expect(item).toMatchObject({ dir: 'recognition', state: 'new', due: NOW, reps: 0, stability: 0, lastReview: null, suspended: false });
+    const outbox = (await db.outbox.toArray()).map((o) => o.entity).sort();
+    expect(outbox).toEqual(['card', 'card', 'deck', 'item', 'item']);
+  });
+
+  it('leaves the words a lesson already taught as they are', async () => {
+    await completeLesson({ ...base, results: [r('hsk1-0001', true), r('hsk1-0002', false)] });
+    const before = await db.items.toArray();
+    expect(await add(NOW + 1000)).toBe(0);
+    expect(await db.items.toArray()).toEqual(before);
+  });
+
+  it('restores a card the learner deleted', async () => {
+    await add();
+    const card = (await db.cards.get('hsk1-0001'))!;
+    await db.cards.put({ ...card, deletedAt: NOW });
+    expect(await add(NOW + 1000)).toBe(1);
+    expect((await db.cards.get('hsk1-0001'))!.deletedAt).toBeNull();
+  });
+
+  it('adds the deck to a study selection that names decks', async () => {
+    await saveStudyDeckIds(['other']);
+    await add();
+    expect(await loadStudyDeckIds()).toEqual(['other', 'curriculum:hsk1']);
+  });
+});
